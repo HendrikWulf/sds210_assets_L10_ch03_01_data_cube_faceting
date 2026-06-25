@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Cube Faceting Visualizer</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 850px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border: 1px solid #e2e8f0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        h3 {
+            margin-top: 0;
+            color: #1e293b;
+            text-align: center;
+            border-bottom: 2px solid #f1f5f9;
+            padding-bottom: 10px;
+        }
+        
+        /* Canvas Area */
+        .canvas-area {
+            position: relative;
+            width: 100%;
+            height: 350px;
+            background: #f1f5f9;
+            border-radius: 8px;
+            border: 2px dashed #cbd5e1;
+            margin-top: 15px;
+            overflow: hidden;
+            perspective: 1000px;
+        }
+        
+        /* Background Guides */
+        .guide-left, .guide-right {
+            position: absolute;
+            top: 10px;
+            font-weight: bold;
+            color: #94a3b8;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+        }
+        .guide-left { left: 20px; }
+        .guide-right { left: 450px; }
+        
+        .figure-box {
+            position: absolute;
+            left: 380px;
+            top: 40px;
+            width: 400px;
+            height: 250px;
+            border: 2px dashed #94a3b8;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.5);
+            z-index: 0;
+        }
+
+        /* Data Layers */
+        .layer {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            background: linear-gradient(135deg, #ef4444 0%, #f59e0b 50%, #3b82f6 100%);
+            border: 2px solid #ffffff;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            transform-style: preserve-3d;
+            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        
+        /* Colorbar */
+        .colorbar {
+            position: absolute;
+            left: 480px;
+            top: 220px;
+            width: 200px;
+            height: 15px;
+            background: linear-gradient(90deg, #3b82f6, #f59e0b, #ef4444);
+            border: 1px solid #64748b;
+            border-radius: 4px;
+            opacity: 0;
+            transition: opacity 0.8s;
+            z-index: 5;
+        }
+        .colorbar::after {
+            content: "Temperature [K]";
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            color: #475569;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+        button {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.95rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            background-color: #e2e8f0;
+            color: #475569;
+            font-family: monospace;
+        }
+        button:hover { background-color: #cbd5e1; }
+        button.active { background-color: #2563eb; color: white; }
+
+        .explanation {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e0f2fe;
+            border-left: 4px solid #0284c7;
+            color: #0369a1;
+            border-radius: 4px;
+            line-height: 1.5;
+            font-size: 0.95rem;
+            min-height: 60px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h3>Data Cube Faceting Visualizer</h3>
+    
+    <div class="canvas-area">
+        <div class="guide-left">Memory: 3D Data Cube</div>
+        <div class="guide-right">Output: Matplotlib Figure</div>
+        <div class="figure-box"></div>
+        
+        <div class="colorbar" id="colorbar"></div>
+
+        <div class="layer" id="layer-0">t=0</div>
+        <div class="layer" id="layer-1">t=1</div>
+        <div class="layer" id="layer-2">t=2</div>
+        <div class="layer" id="layer-3">t=3</div>
+    </div>
+
+    <div class="controls">
+        <button id="btn-reset" class="active" onclick="setState('reset')">Reset Cube</button>
+        <button id="btn-single" onclick="setState('single')">.isel(time=3).plot()</button>
+        <button id="btn-facet" onclick="setState('facet')">.plot(col='time')</button>
+    </div>
+    
+    <div class="explanation" id="explanation">
+        <b>Data Cube Model:</b> The data array is stored in memory as a stacked 3D volume (Time &times; Latitude &times; Longitude).
+    </div>
+</div>
+
+<script>
+    const layers = [
+        document.getElementById('layer-0'),
+        document.getElementById('layer-1'),
+        document.getElementById('layer-2'),
+        document.getElementById('layer-3')
+    ];
+    const colorbar = document.getElementById('colorbar');
+    const exp = document.getElementById('explanation');
+
+    const btns = {
+        'reset': document.getElementById('btn-reset'),
+        'single': document.getElementById('btn-single'),
+        'facet': document.getElementById('btn-facet')
+    };
+
+    function setState(state) {
+        // Update Buttons
+        Object.values(btns).forEach(b => b.classList.remove('active'));
+        btns[state].classList.add('active');
+
+        if (state === 'reset') {
+            colorbar.style.opacity = '0';
+            layers.forEach((layer, i) => {
+                // Stack in 3D on the left
+                layer.style.transform = `translateX(150px) translateY(120px) translateZ(${i * 30}px) rotateX(60deg) rotateZ(-45deg) scale(1)`;
+                layer.style.opacity = '0.9';
+            });
+            exp.innerHTML = "<b>Data Cube Model:</b> The data array is stored in memory as a stacked 3D volume (Time &times; Latitude &times; Longitude).";
+        
+        } else if (state === 'single') {
+            colorbar.style.opacity = '1';
+            colorbar.style.left = '480px';
+            colorbar.style.width = '200px';
+
+            layers.forEach((layer, i) => {
+                if (i === 3) {
+                    // Fly out top layer to center of figure
+                    layer.style.transform = `translateX(540px) translateY(80px) translateZ(0) rotateX(0deg) rotateZ(0deg) scale(1.5)`;
+                    layer.style.opacity = '1';
+                } else {
+                    // Keep others stacked but faded
+                    layer.style.transform = `translateX(150px) translateY(120px) translateZ(${i * 30}px) rotateX(60deg) rotateZ(-45deg) scale(1)`;
+                    layer.style.opacity = '0.2';
+                }
+            });
+            exp.innerHTML = "<b>Single Slice:</b> Using <code>.isel(time=3)</code> extracts one specific 2D matrix from the cube. Calling <code>.plot()</code> then renders that single matrix as a flat heatmap with its own colorbar.";
+        
+        } else if (state === 'facet') {
+            colorbar.style.opacity = '1';
+            colorbar.style.left = '415px';
+            colorbar.style.width = '330px'; // wider for grid
+
+            layers.forEach((layer, i) => {
+                // Unroll all layers horizontally into the figure box
+                const xPos = 400 + (i * 85);
+                layer.style.transform = `translateX(${xPos}px) translateY(100px) translateZ(0) rotateX(0deg) rotateZ(0deg) scale(0.9)`;
+                layer.style.opacity = '1';
+            });
+            exp.innerHTML = "<b>FacetGrid:</b> Passing <code>col='time'</code> tells xarray to automatically unpack the entire 3D cube. It maps the Z-dimension (Time) across the X-dimension of your screen, placing the matrices side-by-side while forcing them to share a unified color scale.";
+        }
+    }
+
+    // Initialize
+    setState('reset');
+</script>
+
+</body>
+</html>
